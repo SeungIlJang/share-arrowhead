@@ -32,7 +32,8 @@ const EXPORTS=`;globalThis.__a={
   get score(){return score},set score(v){score=v},get best(){return best},get runStats(){return runStats},
   AMAX_HARD,ZONE,earWindow,bodyHalf,gameOver,finishIn,
   get ADS_ENABLED(){return ADS_ENABLED},get AD_BANNER(){return AD_BANNER},get AD_INTER(){return AD_INTER},
-  get AD_REWARD(){return AD_REWARD},get bannerShown(){return bannerShown},bottomRes,
+  get AD_REWARD(){return AD_REWARD},get bannerShown(){return bannerShown},set bannerShown(v){bannerShown=v},
+  bottomRes,inBannerZone,
   get mode(){return mode},set mode(v){mode=v},get daily(){return daily},
   get rngState(){return rngState},set rngState(v){rngState=v},
   rollDaily,dailyView,seedFrom,todayKey,prevKey,shareText,makeCard,paintStartScreen,
@@ -580,6 +581,25 @@ hdr('12. 광고 — 재개 상태와 실광고 오클릭 방지');
   // 스위치를 끄면 SDK 초기화까지 건너뛰는 경로는 그대로 남아 있어야 한다
   ok(/if\(!ADS_ENABLED\)\s*return;\s*const A=admob\(\)/.test(src),
      '다시 꺼야 할 때 SDK 초기화까지 건너뛰는 경로가 살아 있다');
+
+  // 배너 오클릭 방지 — 계정 정지의 실제 원인이었던 경로다.
+  // 네이티브 배너가 웹뷰 위에 얹혀 하단 터치를 가져가는데, 이 게임은 화면 아무 데나
+  // 휙 긋는 조작이라 하단에서 손짓을 시작하면 그대로 광고 클릭이 된다.
+  A.bannerShown=false;
+  ok(A.bottomRes()===0 && !A.inBannerZone(H()-1),
+     '배너가 없으면(웹) 막히는 구간이 없다');
+  A.bannerShown=true;
+  const r=A.bottomRes(), hh=H();
+  ok(r===64,'배너 높이 64px 를 쓴다',r+'px');
+  ok(A.inBannerZone(hh-1) && A.inBannerZone(hh-r+1),'배너 띠 안은 막힌다');
+  ok(!A.inBannerZone(hh-r) && !A.inBannerZone(hh-r-1),'배너 띠 바로 위는 안 막힌다',
+     'y='+(hh-r)+' 통과');
+  ok(!A.inBannerZone(0) && !A.inBannerZone(hh/2),'화면 위쪽은 영향 없다');
+  // 막히는 구간에 게임 요소가 들어가 있으면 안 된다 (조작 자체가 불가능해진다)
+  ok(!A.inBannerZone(A.padY()),'발사대가 막히는 구간 밖이다','발사대 y='+A.padY().toFixed(0)+' / 경계 '+(hh-r));
+  ok(/if\(inBannerZone\(ptr\(e\)\.y\)\)\s*return;/.test(src),
+     'pointerdown 이 배너 띠에서 시작하는 손짓을 받지 않는다');
+  A.bannerShown=false;
 }
 
 

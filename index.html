@@ -337,6 +337,13 @@ async function showBanner(){ const A=admob(); if(!AD_BANNER||!A||bannerShown)ret
 async function showInterstitial(){ const A=admob(); if(!AD_INTER||!(admobReady&&A))return; try{ await A.prepareInterstitial({adId:AD_INTER,isTesting:AD_USE_TEST}); await A.showInterstitial(); }catch(e){} }
 async function showRewarded(){ const A=admob(); if(!AD_REWARD||!A) return true; /* 웹: 광고없음→보상지급(개발편의) */ try{ await A.prepareRewardVideoAd({adId:AD_REWARD,isTesting:AD_USE_TEST}); const r=await A.showRewardVideoAd(); return !!r; }catch(e){ return false; } }
 function bottomRes(){ return bannerShown ? 64 : 0; }
+/** 배너가 덮는 화면 맨 아래 띠인가.
+ *  네이티브 배너는 웹뷰 위에 얹히므로 이 구간의 터치는 광고가 먼저 가져간다.
+ *  이 게임은 화면 아무 데나 휙 긋는 조작이라 하단에서 손짓을 시작하는 사람이 생기고,
+ *  그게 **광고 오클릭**이 된다 — 2026-11-02 에 그 이유로 계정이 29일 정지됐다.
+ *  bottomRes() 는 v0.6 에서 파워 게이지를 배너 위로 올리는 데 쓰였는데, v0.7 로
+ *  조작을 바꾸며 게이지가 사라지자 호출도 같이 사라져 보정이 없어져 있었다. */
+function inBannerZone(y){ const r=bottomRes(); return r>0 && y > H-r; }
 
 // ---- 지오메트리 / 물리 (세로 등반) ----
 // 누각을 한 층씩 오른다. 발사대는 홀수층 왼쪽 / 짝수층 오른쪽이고, 항아리는 늘 반대편
@@ -1277,6 +1284,9 @@ function ptr(e){ const r=cv.getBoundingClientRect(); return {x:e.clientX-r.left,
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault(); initAudio();
   if(paused||state==='over'||state==='clear'){ return; }
+  // 배너 띠에서 시작하는 손짓은 받지 않는다 (광고 오클릭 방지 — inBannerZone 참조).
+  // 던지기뿐 아니라 결과 넘기기 탭도 막는다. 위쪽 아무 데나 다시 누르면 된다.
+  if(inBannerZone(ptr(e).y)) return;
   if(state!=='aim'){ tap(); return; }
   const p=ptr(e); dragging=true; dragCX=p.x; dragCY=p.y;
   samples=[{x:p.x,y:p.y,t:performance.now()}];
