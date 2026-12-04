@@ -554,21 +554,32 @@ hdr('7. 렌더 스모크');
 // 옮긴 것은 '입력 방식과 무관한 기능' 뿐이다: 광고 스위치, 유효 입구, 구역 판정,
 // 구역 점수 서열, 일일 도전 재현성·기록, 공유 카드.
 
-hdr('12. 광고 중단 스위치 (AdMob 계정 정지 대응)');
+hdr('12. 광고 — 재개 상태와 실광고 오클릭 방지');
 {
-  ok(A.ADS_ENABLED===false,'ADS_ENABLED=false — 광고 전면 중단','ADS_ENABLED='+A.ADS_ENABLED);
-  ok(A.AD_BANNER==='' && A.AD_INTER==='' && A.AD_REWARD==='',
-     '배너·전면·리워드 광고 ID가 모두 비었다 (요청 자체가 안 나간다)',
-     `banner="${A.AD_BANNER}" inter="${A.AD_INTER}" reward="${A.AD_REWARD}"`);
-  ok(A.bannerShown===false && A.bottomRes()===0,'배너 자리를 화면에서 빼지 않는다');
-  // 리워드 버튼이 먹통이 되면 안 된다 — 광고 없이 보상을 지급하는 경로가 살아 있어야 한다
+  // 2026-12-02 로 AdMob 정지가 끝나 12-04 에 재개했다. 이제 막아야 하는 위험이 뒤집혔다.
+  // 전에는 "광고가 새어 나가는 것" 이었고, 지금은 ① 모르게 다시 꺼져 수익이 0 이 되는 것
+  // ② 테스트 빌드가 실유닛을 때려 계정이 또 정지되는 것(2026-11-02 에 실제로 겪었다) 이다.
+  ok(A.ADS_ENABLED===true,'ADS_ENABLED=true — 광고 재개 상태','ADS_ENABLED='+A.ADS_ENABLED);
+
+  // 하네스 navigator 에는 MSAdsTest 가 없다 = 프로덕션 빌드와 같은 경로
+  ok(A.AD_BANNER && A.AD_INTER && A.AD_REWARD,'프로덕션 경로에서 세 광고 ID가 모두 채워진다',
+     `banner=${A.AD_BANNER?'O':'X'} inter=${A.AD_INTER?'O':'X'} reward=${A.AD_REWARD?'O':'X'}`);
+  const real=[A.AD_BANNER,A.AD_INTER,A.AD_REWARD].filter(x=>/^ca-app-pub-9017259597860535\//.test(x));
+  ok(real.length===3,'프로덕션에서는 실유닛이 선택된다 (테스트 유닛이 아님)',real.length+'/3');
+
+  // 계정 정지의 원인이었던 것 — 테스트 트랙 빌드가 실유닛을 쓰면 안 된다.
+  // AD_USE_TEST 가 UA 기반이어야 테스터 클릭이 구글 테스트 유닛으로 빠진다.
+  ok(/const AD_USE_TEST\s*=\s*typeof navigator[^;]*MSAdsTest/.test(src),
+     '테스트 트랙 빌드는 UA(MSAdsTest)로 갈라져 구글 테스트 유닛을 쓴다');
+  ok(!/const AD_USE_TEST\s*=\s*(true|false)\s*;/.test(src),
+     'AD_USE_TEST 가 하드코딩되어 있지 않다 (수동 플래그는 깜빡하면 사고가 난다)');
+
+  // 리워드 버튼이 먹통이 되면 안 된다 — 플러그인이 없는 웹에서도 보상은 지급돼야 한다
   ok(/if\(!AD_REWARD\|\|!A\)\s*return true/.test(src),
-     '리워드는 광고 없이 보상이 지급된다 (버튼이 죽지 않는다)');
+     '플러그인이 없으면 광고 없이 보상이 지급된다 (웹에서 버튼이 죽지 않는다)');
+  // 스위치를 끄면 SDK 초기화까지 건너뛰는 경로는 그대로 남아 있어야 한다
   ok(/if\(!ADS_ENABLED\)\s*return;\s*const A=admob\(\)/.test(src),
-     'AdMob SDK 초기화 자체를 건너뛴다');
-  // 정지가 끝나면 알려 준다. 스위치를 영구히 잊고 수익이 0 으로 남는 쪽도 사고다.
-  const until=new Date('2026-12-02T23:59:59');
-  if(new Date()>until) console.log('  ! 정지 기간(~2026-12-02)이 지났다 — ADS_ENABLED 복구를 검토하라');
+     '다시 꺼야 할 때 SDK 초기화까지 건너뛰는 경로가 살아 있다');
 }
 
 
