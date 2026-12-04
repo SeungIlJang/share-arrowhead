@@ -110,6 +110,7 @@ node tools/check-pot-art.mjs <항아리.png>
 | [design/pot-spec.svg](design/pot-spec.svg) | **항아리 치수 도면** — 입구·귀 비율은 적중 판정 좌표이므로 준수 필수 |
 | [design/screen-layout.svg](design/screen-layout.svg) | 화면 구성·세이프에어리어·실제 렌더 크기 — ⚠️ 가로 배치 기준이라 **현재 무효** |
 | [design/ART-PROMPTS.md](design/ART-PROMPTS.md) | **Codex 아트 작업 지시서** — 개정 3 은 §7(누각 기둥 재발주) 하나 |
+| [design/APP-REBUILD-ORDER.md](design/APP-REBUILD-ORDER.md) | **앱 재빌드 요청서** — 오프라인 폴백 번들이 v0.3 이라 교체 필요 |
 | [store-assets/](store-assets/) | 플레이콘솔 스크린샷 4장 (1170×2532) |
 
 > 사람 디자이너에게는 `design/` 폴더를 그대로 전달합니다 (발주서 → 도면 순).
