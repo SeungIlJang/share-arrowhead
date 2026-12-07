@@ -33,7 +33,8 @@ const EXPORTS=`;globalThis.__a={
   AMAX_HARD,ZONE,earWindow,bodyHalf,gameOver,finishIn,
   get ADS_ENABLED(){return ADS_ENABLED},get AD_BANNER(){return AD_BANNER},get AD_INTER(){return AD_INTER},
   get AD_REWARD(){return AD_REWARD},get bannerShown(){return bannerShown},set bannerShown(v){bannerShown=v},
-  bottomRes,inBannerZone,
+  bottomRes,inBannerZone,BANNER_MAX_TRIES,
+  get bannerTries(){return bannerTries},set bannerTries(v){bannerTries=v},
   get mode(){return mode},set mode(v){mode=v},get daily(){return daily},
   get rngState(){return rngState},set rngState(v){rngState=v},
   rollDaily,dailyView,seedFrom,todayKey,prevKey,shareText,makeCard,paintStartScreen,
@@ -599,7 +600,29 @@ hdr('12. 광고 — 재개 상태와 실광고 오클릭 방지');
   ok(!A.inBannerZone(A.padY()),'발사대가 막히는 구간 밖이다','발사대 y='+A.padY().toFixed(0)+' / 경계 '+(hh-r));
   ok(/if\(inBannerZone\(ptr\(e\)\.y\)\)\s*return;/.test(src),
      'pointerdown 이 배너 띠에서 시작하는 손짓을 받지 않는다');
+
+  // 배너 높이는 화면 폭에 따라 다르다 — 폰 50~60dp, 태블릿(600dp↑) 90dp.
+  // 64 로 고정해 뒀더니 태블릿에서 26px 이 살아 있는 캔버스로 남아 오클릭 경로가 됐다.
+  ok(A.bottomRes()===64,'폰 폭에서는 64px 를 비운다',A.bottomRes()+'px');
+  const tab=boot({},768,1024); tab.A.bannerShown=true;
+  ok(tab.A.bottomRes()===94,'태블릿 폭(768)에서는 94px 를 비운다',tab.A.bottomRes()+'px');
+  ok(tab.A.inBannerZone(1024-90) && !tab.A.inBannerZone(1024-95),
+     '태블릿에서도 실제 배너(90dp) 전체가 막힌다');
   A.bannerShown=false;
+
+  // 첫 시도가 실패하면 재시도가 있어야 한다. showBanner 는 실패 시 bannerShown 을
+  // false 로 되돌리는데 다시 부르는 곳이 없어, 한 번 실패하면 앱을 끌 때까지
+  // 배너가 영영 안 떴다 — 아무 신호 없이 그 세션 수익이 0 이 된다.
+  ok(/bannerShown=false;.*has-banner/.test(src),'배너 실패 시 bannerShown 을 되돌린다');
+  const g=boot({}), B=g.A;
+  B.startGame(); B.bannerShown=false; B.bannerTries=0;
+  B.gameOver();
+  ok(B.bannerTries===1,'배너가 없으면 게임오버에서 다시 시도한다','tries='+B.bannerTries);
+  B.gameOver(); B.gameOver(); B.gameOver();
+  ok(B.bannerTries===A.BANNER_MAX_TRIES,`재시도는 ${A.BANNER_MAX_TRIES}번까지만 (무한 반복하지 않는다)`,
+     'tries='+B.bannerTries);
+  B.bannerShown=true; const before=B.bannerTries; B.gameOver();
+  ok(B.bannerTries===before,'배너가 이미 떠 있으면 다시 시도하지 않는다');
 }
 
 
