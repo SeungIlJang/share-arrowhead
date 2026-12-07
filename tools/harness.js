@@ -644,6 +644,17 @@ hdr('12. 광고 — 재개 상태와 실광고 오클릭 방지');
   ok(fx.calls.filter(c=>c==='show').length===1,'showBanner 는 처음 한 번만 부른다',
      'show '+fx.calls.filter(c=>c==='show').length+'회');
 
+  // 앱 시작 경주 — initialize 가 풀리기 전에 '시작'을 누르면, 풀리는 순간
+  // showBanner 가 플레이 중에 배너를 올려 버린다. 부르는 쪽이 아니라
+  // showBanner 안에서 막아야 한다(호출 경로가 늘어나도 한 군데만 보면 된다).
+  const g3=boot({}), B3=g3.A, fx3=fakeAdMob();
+  g3.sandbox.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'android',Plugins:{AdMob:fx3.plugin}};
+  B3.startGame();                      // 초기화가 아직 안 끝난 사이에 플레이 시작
+  B3.showBanner();                     // 뒤늦게 풀린 initialize 가 부르는 상황
+  ok(!fx3.visible,'플레이 중에 뒤늦게 불려도 배너가 올라오지 않는다', 'calls=['+fx3.calls.join(',')+']');
+  B3.gameOver();
+  ok(fx3.visible,'결과 화면에서는 정상적으로 올라온다');
+
   // 실패하면 다음 결과 화면에서 다시 붙여 본다 — 재시도가 없으면 그 세션 수익이 0 이다
   const g2=boot({}), B2=g2.A, fx2=fakeAdMob();
   // 동기로 던지게 한다. async 로 던지면 거절이 마이크로태스크로 밀려 동기 검사에
