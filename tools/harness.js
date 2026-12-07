@@ -33,8 +33,8 @@ const EXPORTS=`;globalThis.__a={
   AMAX_HARD,ZONE,earWindow,bodyHalf,gameOver,finishIn,
   get ADS_ENABLED(){return ADS_ENABLED},get AD_BANNER(){return AD_BANNER},get AD_INTER(){return AD_INTER},
   get AD_REWARD(){return AD_REWARD},get bannerShown(){return bannerShown},set bannerShown(v){bannerShown=v},
-  bottomRes,inBannerZone,BANNER_MAX_TRIES,
-  get bannerTries(){return bannerTries},set bannerTries(v){bannerTries=v},
+  bottomRes,inBannerZone,showBanner,hideBanner,
+  get bannerCreated(){return bannerCreated},
   get mode(){return mode},set mode(v){mode=v},get daily(){return daily},
   get rngState(){return rngState},set rngState(v){rngState=v},
   rollDaily,dailyView,seedFrom,todayKey,prevKey,shareText,makeCard,paintStartScreen,
@@ -610,19 +610,51 @@ hdr('12. 광고 — 재개 상태와 실광고 오클릭 방지');
      '태블릿에서도 실제 배너(90dp) 전체가 막힌다');
   A.bannerShown=false;
 
-  // 첫 시도가 실패하면 재시도가 있어야 한다. showBanner 는 실패 시 bannerShown 을
-  // false 로 되돌리는데 다시 부르는 곳이 없어, 한 번 실패하면 앱을 끌 때까지
-  // 배너가 영영 안 떴다 — 아무 신호 없이 그 세션 수익이 0 이 된다.
-  ok(/bannerShown=false;.*has-banner/.test(src),'배너 실패 시 bannerShown 을 되돌린다');
-  const g=boot({}), B=g.A;
-  B.startGame(); B.bannerShown=false; B.bannerTries=0;
-  B.gameOver();
-  ok(B.bannerTries===1,'배너가 없으면 게임오버에서 다시 시도한다','tries='+B.bannerTries);
-  B.gameOver(); B.gameOver(); B.gameOver();
-  ok(B.bannerTries===A.BANNER_MAX_TRIES,`재시도는 ${A.BANNER_MAX_TRIES}번까지만 (무한 반복하지 않는다)`,
-     'tries='+B.bannerTries);
-  B.bannerShown=true; const before=B.bannerTries; B.gameOver();
-  ok(B.bannerTries===before,'배너가 이미 떠 있으면 다시 시도하지 않는다');
+  // ── 배너 생명주기 — 플레이 중엔 내리고, 두 번째부터는 resumeBanner ──
+  // 가짜 플러그인이 @capacitor-community/admob 의 자바 동작을 그대로 흉내낸다:
+  // hideBanner 는 GONE, 그 뒤 showBanner 는 VISIBLE 로 안 되돌리고 resolve 도 안 한다.
+  // 그래서 "두 번째에 showBanner 를 쓰면 배너가 영영 안 보인다" 가 그대로 재현된다.
+  function fakeAdMob(){
+    const st={calls:[], visible:false, created:false};
+    st.plugin={
+      initialize:async()=>{},
+      showBanner:async()=>{ st.calls.push('show');
+        if(st.created) return new Promise(()=>{});      // 자바: VISIBLE 로 안 돌리고 resolve 도 안 함
+        st.created=true; st.visible=true; },
+      hideBanner:async()=>{ st.calls.push('hide'); st.visible=false; },
+      resumeBanner:async()=>{ st.calls.push('resume'); st.visible=true; },
+      prepareInterstitial:async()=>{}, showInterstitial:async()=>{},
+    };
+    return st;
+  }
+  const g=boot({}), B=g.A, fx=fakeAdMob();
+  g.sandbox.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'android',Plugins:{AdMob:fx.plugin}};
+
+  B.showBanner();                     // 앱 시작 = 첫 화면
+  ok(fx.visible,'첫 화면에서 배너가 보인다');
+  B.startGame();                      // 플레이 진입
+  ok(!fx.visible,'플레이 중에는 배너가 내려간다');
+  ok(B.bottomRes()===0 && !B.inBannerZone(800),'내려가 있는 동안은 하단 터치가 막히지 않는다');
+  B.gameOver();                       // 결과 화면
+  ok(fx.visible,'결과 화면에서 다시 보인다');
+  ok(fx.calls.join('>')==='show>hide>resume',
+     '두 번째는 resumeBanner 로 올린다 (showBanner 면 영영 안 보인다)', fx.calls.join(' > '));
+  B.startGame(); B.gameOver(); B.startGame(); B.gameOver();
+  ok(fx.visible,'여러 판을 돌려도 계속 다시 보인다', fx.calls.join(' > '));
+  ok(fx.calls.filter(c=>c==='show').length===1,'showBanner 는 처음 한 번만 부른다',
+     'show '+fx.calls.filter(c=>c==='show').length+'회');
+
+  // 실패하면 다음 결과 화면에서 다시 붙여 본다 — 재시도가 없으면 그 세션 수익이 0 이다
+  const g2=boot({}), B2=g2.A, fx2=fakeAdMob();
+  // 동기로 던지게 한다. async 로 던지면 거절이 마이크로태스크로 밀려 동기 검사에
+  // 안 잡힌다 — 게임의 try/catch 가 타는 경로는 둘 다 같다.
+  fx2.plugin.showBanner=()=>{ fx2.calls.push('show'); throw new Error('no fill'); };
+  g2.sandbox.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'android',Plugins:{AdMob:fx2.plugin}};
+  B2.showBanner();
+  ok(!fx2.visible && B2.bannerShown===false,'배너 로드 실패가 상태에 반영된다');
+  B2.startGame(); B2.gameOver();
+  ok(fx2.calls.filter(c=>c==='show').length>=2,'실패해도 결과 화면마다 다시 시도한다',
+     'show '+fx2.calls.filter(c=>c==='show').length+'회');
 }
 
 

@@ -333,11 +333,34 @@ const AD_INTER   = !ADS_ENABLED ? '' : (AD_USE_TEST ? AD_INTER_TEST  : AD_INTER_
 const AD_REWARD  = !ADS_ENABLED ? '' : (AD_USE_TEST ? AD_REWARD_TEST : AD_REWARD_REAL);
 // 제스처 바(홈 인디케이터) 높이. 이걸 margin 으로 넘기지 않으면 배너가 제스처 바와 겹친다.
 function safeBottomInset(){ try{ const p=document.createElement('div'); p.style.cssText='position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none'; document.body.appendChild(p); const h=Math.round(p.getBoundingClientRect().height); p.remove(); return h; }catch(e){ return 0; } }
-let admobReady=false, bannerShown=false, interCount=0, bannerTries=0;
-const BANNER_MAX_TRIES=3;
+// 배너는 **플레이 중에는 내린다.** 화면을 가리지 않게 하려는 것이고, 덤으로
+// 던지는 동안에는 하단 터치가 막히지 않는다(bottomRes()=0 → 데드존 없음).
+// 메뉴(시작 화면)와 결과 화면에서만 올린다.
+let admobReady=false, bannerShown=false, interCount=0;
+// ⚠️ 한 번 hideBanner 한 배너는 showBanner 로 다시 안 올라온다.
+//    플러그인이 mAdView 가 살아 있으면 광고만 다시 받고 VISIBLE 로 되돌리지 않은 채
+//    return 하며, 그 경로는 resolve 도 안 해 await 가 영원히 안 풀린다.
+//    VISIBLE 로 돌리는 건 resumeBanner() 뿐이다 → 처음만 showBanner, 이후 resumeBanner.
+let bannerCreated=false;
 function admob(){ const C=window.Capacitor; return (C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.AdMob)?C.Plugins.AdMob:null; }
 (async function(){ if(!ADS_ENABLED) return; const A=admob(); if(!A)return; try{ await A.initialize({initializeForTesting:AD_USE_TEST}); admobReady=true; showBanner(); }catch(e){} })();
-async function showBanner(){ const A=admob(); if(!AD_BANNER||!A||bannerShown)return; bannerShown=true; try{document.body.classList.add('has-banner');}catch(e){} try{ await A.showBanner({adId:AD_BANNER,adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:safeBottomInset(),isTesting:AD_USE_TEST}); }catch(e){ bannerShown=false; try{document.body.classList.remove('has-banner');}catch(e2){} } }
+async function showBanner(){
+  const A=admob(); if(!AD_BANNER||!A||bannerShown) return;
+  bannerShown=true; try{document.body.classList.add('has-banner');}catch(e){}
+  try{
+    if(bannerCreated){ await A.resumeBanner(); }                 // 두 번째부터는 resume
+    // bannerCreated 는 await **앞에서** 올린다. 뒤에 두면 await 가 풀리기 전에
+    // 다시 불렸을 때 showBanner 를 두 번 타고, 그 두 번째가 영영 안 풀리는 경로다.
+    else { bannerCreated=true; await A.showBanner({adId:AD_BANNER,adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:safeBottomInset(),isTesting:AD_USE_TEST}); }
+  }catch(e){ bannerShown=false; bannerCreated=false; try{document.body.classList.remove('has-banner');}catch(e2){} }
+}
+/** 플레이에 들어갈 때 내린다. 실패해도 조용히 넘어간다 — 배너가 남는 것이
+ *  게임이 안 돌아가는 것보다 낫다. */
+async function hideBanner(){
+  const A=admob(); if(!A||!bannerShown) return;
+  bannerShown=false; try{document.body.classList.remove('has-banner');}catch(e){}
+  try{ await A.hideBanner(); }catch(e){}
+}
 async function showInterstitial(){ const A=admob(); if(!AD_INTER||!(admobReady&&A))return; try{ await A.prepareInterstitial({adId:AD_INTER,isTesting:AD_USE_TEST}); await A.showInterstitial(); }catch(e){} }
 async function showRewarded(){ const A=admob(); if(!AD_REWARD||!A) return true; /* 웹: 광고없음→보상지급(개발편의) */ try{ await A.prepareRewardVideoAd({adId:AD_REWARD,isTesting:AD_USE_TEST}); const r=await A.showRewardVideoAd(); return !!r; }catch(e){ return false; } }
 /** 배너가 덮는 높이(px). 앵커드 적응형 배너는 화면 폭에 따라 달라진다 —
@@ -757,11 +780,10 @@ function stageClear(){
 }
 function gameOver(){
   state='over'; clearMsg(); arrow=null; trail=[]; interCount++;
-  // 배너 첫 시도가 실패했으면(노 필·네트워크) 여기서 다시 붙여 본다.
-  // showBanner 는 실패하면 bannerShown 을 false 로 되돌리는데 **다시 부르는 곳이
-  // 없어서**, 앱 켜는 순간 한 번 실패하면 끌 때까지 배너가 영영 안 떴다 —
-  // 아무 신호 없이 그 세션 수익이 0 이 된다. 게임오버는 플레이를 안 가리는 지점이다.
-  if(ADS_ENABLED && !bannerShown && bannerTries<BANNER_MAX_TRIES){ bannerTries++; showBanner(); }
+  // 결과 화면에서는 배너를 올린다. 플레이를 가리지 않는 지점이고,
+  // 첫 시도가 실패(노 필·네트워크)했더라도 여기서 매판 다시 붙여 보게 된다 —
+  // 재시도가 없으면 앱 켜는 순간 한 번 실패한 것만으로 그 세션 수익이 0 이 된다.
+  showBanner();
   const daily_ = mode==='daily';
   const rec = daily_ ? (score>daily.best) : (score>=best && score>0);
   if(score>best){ best=score; saveBest(); }
@@ -1331,6 +1353,7 @@ cv.addEventListener('pointerleave',endDrag);
 addEventListener('keydown',e=>{ if(e.code==='Space'||e.code==='Enter'){ e.preventDefault(); if(state==='start')startGame('endless'); else tap(); } });
 function tryLockPortrait(){ try{ if(screen.orientation&&screen.orientation.lock) screen.orientation.lock('portrait').catch(()=>{}); }catch(e){} }
 function startGame(m){
+  hideBanner();      // 플레이 중에는 배너를 내린다 (화면도, 하단 터치도 비운다)
   migrateLegacy();   // v0.6 기록을 따로 보관하고 새 기록을 연다
   initAudio(); tryLockPortrait();
   mode = m==='daily' ? 'daily' : 'endless';
