@@ -346,6 +346,11 @@ function admob(){ const C=window.Capacitor; return (C&&C.isNativePlatform&&C.isN
 (async function(){ if(!ADS_ENABLED) return; const A=admob(); if(!A)return; try{ await A.initialize({initializeForTesting:AD_USE_TEST}); admobReady=true; showBanner(); }catch(e){} })();
 async function showBanner(){
   const A=admob(); if(!AD_BANNER||!A||bannerShown) return;
+  // **배너를 올려도 되는 화면인지 여기서 본다.** 부르는 쪽을 믿으면 안 된다 —
+  // 앱 시작 경로는 `await A.initialize()` 뒤에 올리는데, 초기화가 끝나기 전에
+  // 플레이어가 '시작'을 눌러 버리면 초기화가 풀리는 순간 **플레이 중에 배너가 뜬다**
+  // (그때 startGame 의 hideBanner 는 아직 배너가 없어 아무것도 안 한 뒤다).
+  if(state!=='start' && state!=='over') return;
   bannerShown=true; try{document.body.classList.add('has-banner');}catch(e){}
   try{
     if(bannerCreated){ await A.resumeBanner(); }                 // 두 번째부터는 resume
