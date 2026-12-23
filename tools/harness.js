@@ -1045,5 +1045,45 @@ hdr('20. 기록 저장 — 판이 끝나면 남고, 다시 켜도 보인다');
   ok(D2.dailyView().plays>=1,'오늘 시도 횟수도 복원된다','plays='+D2.dailyView().plays);
 }
 
+hdr('21. 사용법 — 안내가 실제 조작과 맞는가');
+{
+  // 이 검사가 없어서 시작 화면이 **삭제된 조작**을 반년 가까이 설명했다.
+  // v0.6 의 '당겼다 놓기 + 예측 궤적' 문구가 v0.7(손으로 던지기)로 바뀐 뒤에도 남아,
+  // 새 플레이어가 없는 게임의 설명을 읽고 시작했다. 코드가 바뀌면 안내도 깨져야 한다.
+  const head=src.slice(0, src.indexOf('<script>'));   // 마크업만 본다
+
+  const 버린조작=[['당긴다','당겼다 놓기'],['당겼다','당겼다 놓기'],
+                 ['길이 = 힘','당김 길이로 세기 조절'],['궤적을 보며','조준 예측 궤적']];
+  const 남은것=버린조작.filter(([w])=>head.includes(w));
+  ok(남은것.length===0,'버린 조작을 설명하는 문구가 없다',
+     남은것.map(([w,d])=>`"${w}"(${d})`).join(', ')||'');
+  // 실제 조작이 실제로 적혀 있는가 — 지우기만 하고 안 쓰면 더 나쁘다
+  ok(/빠르기/.test(head),'긋는 빠르기가 세기라는 것이 적혀 있다');
+  ok(/겨누는 선은 없어요/.test(head),'예측선이 없다는 것을 분명히 말한다');
+
+  // 사용법 화면이 실제로 있고 열고 닫을 수 있는가
+  ok(/<div id="help"/.test(head),'사용법 화면이 있다');
+  ok(/id="helpBtn"/.test(head) && /id="helpClose"/.test(head),'여는 버튼과 닫는 버튼이 있다');
+  ok(/helpBtn'\)\.addEventListener/.test(src) && /helpClose'\)\.addEventListener/.test(src),
+     '두 버튼에 동작이 붙어 있다');
+  ok(/\$\('helpBody'\)\.scrollTop=0/.test(src),'열 때 맨 위부터 보인다 (긴 문서라 스크롤이 남는다)');
+
+  // 규칙을 빠짐없이 다루는가 — 하나라도 빠지면 "자세한 사용법" 이 아니다
+  const body=head.slice(head.indexOf('<div id="help"'));
+  const 다룰것=['던지는 법','빗나갔을 때','관(貫)','귀(耳)','전관','이정표'.replace('이정표','처마'),
+               '손감각','변주','오늘의 도전','이어하기'];
+  const 빠진것=다룰것.filter(k=>!body.includes(k));
+  ok(빠진것.length===0,'핵심 규칙을 모두 다룬다', 빠진것.join(', ')||`${다룰것.length}개 항목`);
+
+  // 문서에 적힌 수치가 코드와 맞는가 — 틀린 설명은 없는 설명보다 나쁘다
+  ok(body.includes('×2.5') && /gwan:\s*\{mul:2\.5/.test(src),'관 배수가 코드와 일치 (×2.5)');
+  ok(body.includes('×2') && /ear:\s*\{mul:2\.0/.test(src),'귀 배수가 코드와 일치 (×2)');
+  ok(body.includes('화살 <b>5발</b>') && /arrowsTotal=5/.test(src),'한 층 화살 수가 코드와 일치 (5발)');
+  ok(body.includes('화살 3발') && /arrowsLeft=3;/.test(src),'이어하기 화살 수가 코드와 일치 (3발)');
+  const quota=/quota = s<=2 \? 1 : s<=8 \? 2 : s<=16 \? 3 : 4/.test(src);
+  ok(quota && body.includes('1~2층 <b>1발</b>') && body.includes('17층부터 <b>4발</b>'),
+     '층별 목표 개수가 코드와 일치');
+}
+
 console.log(`\n${'='.repeat(50)}\n모두의 화살촉: ${fails} 실패 / ${warns} 경고`);
 process.exit(fails?1:0);
