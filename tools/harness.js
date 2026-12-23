@@ -24,7 +24,7 @@ const EXPORTS=`;globalThis.__a={
   get inCount(){return inCount},get camY(){return camY},
   get aLo(){return aLo},get aHi(){return aHi},get vLo(){return vLo},get vHi(){return vHi},
   get ground(){return ground},get crosses(){return crosses},
-  dir,padX,padY,originX,originY,riseFor,tierY,gravity,spanOf,riseOf,spanRatio,previewFrac,
+  dir,padX,padY,originX,originY,riseFor,tierY,gravity,spanOf,riseOf,spanRatio,
   setupStage,layoutStage,calibrate,newArrow,launch,update,render,nextStage,
   idealPower,solveSpeed,entryTan,judge,mouthWindow,startGame,resize,simArc,simArcV,drawAimGuides,setAim,swipeToSpeed,speedToPow,
   demoOn,demoShot,get demoT(){return demoT},set demoT(v){demoT=v},get meta(){return meta},
@@ -322,9 +322,18 @@ hdr('8c. 변주 4종 — 조준을 가리는 것은 뺐다');
   // 15층 이상 2중 적용이 4종으로도 성립하는가
   let dbl=0; for(let i=0;i<60;i++){ A.stage=15+(i%10); A.setupStage(); if(A.mod.pick2) dbl++; }
   ok(dbl>=50,'15층 이상에서 변주가 2중으로 붙는다', dbl+'/60');
-  // 조준선은 더 이상 변주로 짧아지지 않는다
-  let minP=1; for(let s2=1;s2<=30;s2++){ A.stage=s2; A.setupStage(); minP=Math.min(minP,A.previewFrac()); }
-  ok(minP>=0.6,'조준선이 과하게 짧아지지 않는다 (최소 '+minP.toFixed(2)+')');
+  // 변주가 손감각까지 건드리면 안 된다. 중력이나 속도 환산에 손대는 변주가 생기면
+  // 층마다 같은 휘두름이 다른 속도가 되어 근육 기억이 무너진다(9b의 전제를 변주 쪽에서 지킨다).
+  const probeV=[0.6,1.4,2.2].map(u=>u*H());
+  plain(1); const baseV=probeV.map(v=>A.swipeToSpeed(v));
+  let mdrift=0, mbad='';
+  for(let s2=1;s2<=30;s2++){
+    A.stage=s2; A.setupStage();
+    probeV.forEach((v,i)=>{ const d=Math.abs(A.swipeToSpeed(v)/baseV[i]-1);
+      if(d>mdrift){ mdrift=d; mbad=s2+'층 '+(A.mod.pick?A.mod.pick.id:'-'); } });
+  }
+  ok(mdrift<1e-9,'변주가 붙어도 같은 휘두름 = 같은 속도',
+     mdrift>0 ? mbad+' 편차 '+(mdrift*100).toFixed(3)+'%' : '');
 }
 
 hdr('9b. 손감각 — 같은 휘두름은 항상 같은 던지기여야 한다');
@@ -361,9 +370,21 @@ hdr('9b. 손감각 — 같은 휘두름은 항상 같은 던지기여야 한다'
   ok(band[1]-band[0]>=0.45,'손의 해상도를 충분히 쓴다 (유효 구간 45% 이상)',((band[1]-band[0])*100).toFixed(0)+'%');
   ok(band[1]<=0.92,'최대로 휘두르지 않아도 가장 먼 층에 닿는다',(band[1]*100).toFixed(0)+'%');
 
-  // 예측 궤적이 더 이상 그려지지 않는가 (감각으로 던지는 놀이의 전제)
+  // 옛 입력 모델(당겼다 놓기 + 예측 궤적)의 잔재가 되살아나지 않았는가.
+  // 문구만 고치고 함수를 남겨 두면 다음 사람이 그걸 다시 부른다. 실제로 previewFrac·
+  // powerSpeed 가 조작이 바뀐 뒤로도 오래 남아, 아무도 안 쓰는 값을 재는 검사까지 달고 있었다.
   const src=require('fs').readFileSync(HTML,'utf8');
-  ok(!/simArcV\([^)]*previewFrac/.test(src),'조준 단계에 예측 궤적을 그리지 않는다');
+  const 잔재=[['previewFrac','조준선 길이 비율'],['powerSpeed','파워 게이지 속도']]
+    .filter(([f])=>new RegExp('\\b'+f+'\\b').test(src));
+  ok(잔재.length===0,'옛 입력 모델(당겼다 놓기)의 함수가 남아 있지 않다',
+     잔재.map(([f,d])=>f+'('+d+')').join(', '));
+  // 조준 단계의 렌더는 '지금 손이 지나간 자리'만 그린다 — 미래 궤적을 적분하면 안 된다
+  const aimFn=src.slice(src.indexOf('function drawAimGuides('));
+  const aimBody=aimFn.slice(0, aimFn.indexOf('\nfunction '));
+  ok(/drawAimGuides/.test(src) && aimBody.length>200,'조준 렌더 본문을 찾았다', aimBody.length+'자');
+  ok(!/simArc\w*\(/.test(aimBody.replace(/demoShot\(\)/g,'')),
+     '조준 단계에 예측 궤적을 적분하지 않는다 (시범 한 발만 예외)',
+     (aimBody.match(/simArc\w*\([^)]*\)/g)||[]).join(', '));
 }
 
 hdr('9c. 교정 루프 — 틀린 만큼을 알려주는가');
