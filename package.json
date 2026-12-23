@@ -1,0 +1,16 @@
+{
+  "name": "share-arrowhead",
+  "version": "1.0.0",
+  "private": true,
+  "description": "모두의 화살촉 (Arrowhead) — Capacitor OTA 래퍼 (iOS)",
+  "scripts": {
+    "copyweb": "node -e \"require('fs').copyFileSync('index.html','www/game.html')\"",
+    "sync": "npm run copyweb && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^6.2.0",
+    "@capacitor/cli": "^6.2.1",
+    "@capacitor/core": "^6.2.1",
+    "@capacitor/ios": "6.2.1"
+  }
+}
